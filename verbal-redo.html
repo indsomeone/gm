@@ -69,7 +69,7 @@ li.next button{border:2px solid var(--acc)}
 <p class="intro">Your November weak-area fixes first (concept refresh from your book), then the 32 Verbal questions from your Error log redo list, grouped by weak area. Each question is shown from your own MGMAT Verbal PDFs (U2 and U3; U1 is not needed for these). Answer in the bar at the bottom: the timer pauses when you submit, then the book’s own answer and explanation appear.</p>
 <div class="book" id="bookBox"><span class="bs" id="bookSt">Checking for your books…</span>
 <label class="btn" for="pdfIn" style="display:inline-flex;align-items:center">Choose book PDF(s)</label><input id="pdfIn" type="file" accept="application/pdf,.pdf" multiple hidden></div>
-<div class="prog" id="prog"></div>
+<div class="prog" id="prog"></div><button type="button" id="resetAll" class="js-only" style="margin-top:10px;padding:7px 14px;font:inherit;font-size:14px;border:1px solid #b42318;color:#b42318;background:#fff;border-radius:4px;cursor:pointer">Reset all answers</button>
 <div id="list"></div>
 <p class="reset">Progress and the book are kept in this browser only. <button id="clr">Clear progress</button> · <button id="forget">Forget the book files</button></p>
 </main>
@@ -137,6 +137,8 @@ const lib=window.pdfjsLib;
 lib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([document.getElementById('pdfw').textContent],{type:'text/javascript'}));
 let R={},READ={};
 try{R=JSON.parse(localStorage.getItem(LS+'-dash')||'{}');READ=JSON.parse(localStorage.getItem(LS+'-read')||'{}')}catch(e){}
+document.addEventListener('click',e=>{if(e.target.id!=='resetAll')return;if(!confirm('Reset all answers and progress in this file? This cannot be undone.'))return;
+  R={};READ={};SES=0;try{const ids=new Set();JSON.stringify(PATH).replace(/"id":"([^"]+)"/g,(m,x)=>ids.add(x));Object.keys(localStorage).filter(k=>k.startsWith(LS+'-')||(/-hist-/.test(k)&&ids.has(k.split('-hist-')[1]))).forEach(k=>localStorage.removeItem(k));sessionStorage.removeItem(LS+'-ses')}catch(x){}save();drawDash()});
 const save=()=>{try{localStorage.setItem(LS+'-dash',JSON.stringify(R));localStorage.setItem(LS+'-read',JSON.stringify(READ))}catch(e){}};
 const FLAT=[];PATH.forEach(c=>c.steps.forEach((s,i)=>FLAT.push(Object.assign({ch:c.id,chTitle:c.title,key:s.k==='q'?'q-'+s.id:s.k==='v'?'v-'+s.id:`r-${c.id}-${i}`},s))));
 const isDone=s=>s.k==='q'?!!R[s.id]:s.k==='v'?!!R[s.key]:!!READ[s.key];
