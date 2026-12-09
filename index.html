@@ -10,96 +10,99 @@
     :root { --bg:#11141b; --card:#1a1f2a; --ink:#e9ecf3; --mut:#97a0b3; --line:#2a3140; --acc:#8ea2ff; }
   }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  main { max-width:720px; margin:0 auto; padding:40px 20px 56px; }
-  h1 { font-size:1.75rem; margin:0 0 4px; letter-spacing:-.01em; }
-  .sub { color:var(--mut); margin:0 0 28px; }
-  h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:var(--mut); margin:28px 0 10px; }
-  .grid { display:grid; gap:12px; }
-  a.card { display:flex; align-items:center; gap:14px; padding:16px 18px; background:var(--card); border:1px solid var(--line); border-radius:14px; color:inherit; text-decoration:none; transition:border-color .15s, transform .15s; }
-  a.card:hover { border-color:var(--acc); transform:translateY(-1px); }
-  .ic { flex:none; width:42px; height:42px; border-radius:10px; display:grid; place-items:center; font-weight:700; font-size:.85rem; color:#fff; }
+  html, body { height:100%; }
+  body { margin:0; display:flex; flex-direction:column; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { flex:none; background:var(--card); border-bottom:1px solid var(--line); }
+  .top { display:flex; align-items:baseline; gap:12px; padding:10px 16px 4px; }
+  h1 { font-size:1.05rem; margin:0; white-space:nowrap; }
+  .meta { flex:1; min-width:0; color:var(--mut); font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .open { color:var(--acc); font-size:.8rem; text-decoration:none; white-space:nowrap; }
+  nav { display:flex; gap:6px; padding:6px 12px 10px; overflow-x:auto; scrollbar-width:none; }
+  nav::-webkit-scrollbar { display:none; }
+  nav button { flex:none; display:flex; align-items:center; gap:7px; padding:7px 12px; border:1px solid var(--line); border-radius:99px; background:transparent; color:var(--ink); font:inherit; font-size:.85rem; cursor:pointer; }
+  nav button[aria-selected="true"] { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .ic { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:6px; font-size:.65rem; font-weight:700; color:#fff; }
   .q { background:#3b5bdb; } .v { background:#0c8599; } .d { background:#e8590c; }
-  .tx { flex:1; min-width:0; }
-  .tt { font-weight:600; }
-  .ds { color:var(--mut); font-size:.88rem; }
-  .up { flex:none; text-align:right; font-size:.8rem; color:var(--mut); white-space:nowrap; }
-  .up b { display:block; color:var(--ink); font-weight:600; font-size:.85rem; }
-  .new { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; background:var(--acc); color:#fff; font-size:.7rem; font-weight:600; vertical-align:2px; }
-  footer { margin-top:32px; color:var(--mut); font-size:.82rem; }
-  @media (max-width:480px) { a.card { flex-wrap:wrap; } .up { width:100%; text-align:left; padding-left:56px; } .up b { display:inline; margin-right:6px; } }
+  button[aria-selected="true"] .ic { background:rgba(255,255,255,.25); }
+  .dot { width:7px; height:7px; border-radius:50%; background:#f59f00; display:none; }
+  .dot.on { display:inline-block; }
+  .frames { flex:1; position:relative; }
+  iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff; display:none; }
+  iframe.on { display:block; }
 </style>
 </head>
 <body>
-<main>
-  <h1>indsomeone Study Pages</h1>
-  <p class="sub">Redo plans and practice sets. Open in Chrome or Safari, then load your book PDFs once per browser.</p>
-
-  <h2>Redo plans</h2>
-  <div class="grid">
-    <a class="card" href="quant-redo.html" data-file="quant-redo.html" data-date="2026-12-04T22:17:19+06:00">
-      <span class="ic q">Q</span>
-      <span class="tx"><span class="tt">Quant weak areas</span><br><span class="ds">Weak-area fixes and Quant redo questions</span></span>
-      <span class="up"></span>
-    </a>
-    <a class="card" href="verbal-redo.html" data-file="verbal-redo.html" data-date="2026-12-04T22:05:45+06:00">
-      <span class="ic v">V</span>
-      <span class="tx"><span class="tt">Verbal weak areas</span><br><span class="ds">Weak-area fixes and Verbal redo questions</span></span>
-      <span class="up"></span>
-    </a>
-    <a class="card" href="verbal-exam.html" data-file="verbal-exam.html" data-date="2026-12-10T00:07:00+06:00">
-      <span class="ic v">V</span>
-      <span class="tx"><span class="tt">Verbal weak areas · exam format</span><br><span class="ds">Verbal redo questions in exam-style layout</span></span>
-      <span class="up"></span>
-    </a>
+<header>
+  <div class="top">
+    <h1>indsomeone Study Pages</h1>
+    <span class="meta" id="meta"></span>
+    <a class="open" id="open" target="_blank" rel="noopener">Open full page ↗</a>
   </div>
-
-  <h2>Practice sets</h2>
-  <div class="grid">
-    <a class="card" href="di-practice.html" data-file="di-practice.html" data-date="2026-12-04T22:17:19+06:00">
-      <span class="ic d">DI</span>
-      <span class="tx"><span class="tt">Data Insights · Ch 8–21</span><br><span class="ds">Table, Graphics, Multi-Source and Two-Part</span></span>
-      <span class="up"></span>
-    </a>
-    <a class="card" href="quant-below-the-line.html" data-file="quant-below-the-line.html" data-date="2026-12-04T22:17:19+06:00">
-      <span class="ic q">Q</span>
-      <span class="tx"><span class="tt">Quant below-the-line</span><br><span class="ds">Practice problems by chapter</span></span>
-      <span class="up"></span>
-    </a>
-  </div>
-
-  <footer>Dates show each page's last update on GitHub.</footer>
-</main>
+  <nav role="tablist" id="tabs"></nav>
+</header>
+<div class="frames" id="frames"></div>
 <script>
 (function () {
+  var PAGES = [
+    { id:'quant-redo',           ic:'Q',  cls:'q', name:'Quant redo',           file:'quant-redo.html' },
+    { id:'quant-exam',           ic:'Q',  cls:'q', name:'Quant · exam format',  file:'quant-exam.html' },
+    { id:'verbal-redo',          ic:'V',  cls:'v', name:'Verbal redo',          file:'verbal-redo.html' },
+    { id:'verbal-exam',          ic:'V',  cls:'v', name:'Verbal · exam format', file:'verbal-exam.html' },
+    { id:'di-practice',          ic:'DI', cls:'d', name:'DI · Ch 8–21',         file:'di-practice.html' },
+    { id:'quant-below-the-line', ic:'Q',  cls:'q', name:'Quant below-the-line', file:'quant-below-the-line.html' }
+  ];
+  var tabs = document.getElementById('tabs'), frames = document.getElementById('frames');
+  var meta = document.getElementById('meta'), open = document.getElementById('open');
+  var dates = {}, current = null;
+
   var fmt = function (d) {
-    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) +
-      ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    var s = (Date.now() - d) / 1000, ago;
+    if (s < 3600) ago = Math.max(1, Math.round(s / 60)) + ' min ago';
+    else if (s < 86400) ago = Math.round(s / 3600) + ' h ago';
+    else { var n = Math.round(s / 86400); ago = n === 1 ? 'yesterday' : n + ' days ago'; }
+    return 'Updated ' + ago + ' · ' + d.toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' });
   };
-  var ago = function (d) {
-    var s = (Date.now() - d) / 1000;
-    if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
-    if (s < 86400) return Math.round(s / 3600) + ' h ago';
-    var n = Math.round(s / 86400);
-    return n === 1 ? 'yesterday' : n + ' days ago';
-  };
-  var show = function (card, iso) {
-    var d = new Date(iso);
-    if (isNaN(d)) return;
-    card.querySelector('.up').innerHTML = '<b>Updated ' + ago(d) + '</b>' + fmt(d);
-    var tt = card.querySelector('.tt');
-    var old = tt.querySelector('.new');
-    if (old) old.remove();
-    if (Date.now() - d < 3 * 86400 * 1000) tt.insertAdjacentHTML('beforeend', '<span class="new">New</span>');
-  };
-  document.querySelectorAll('a.card').forEach(function (card) {
-    show(card, card.dataset.date);
-    // Use the live date from GitHub, so pages you upload yourself stay accurate.
-    fetch('https://api.github.com/repos/indsomeone/gm/commits?per_page=1&path=' + encodeURIComponent(card.dataset.file))
+
+  PAGES.forEach(function (p) {
+    var b = document.createElement('button');
+    b.setAttribute('role', 'tab');
+    b.innerHTML = '<span class="ic ' + p.cls + '">' + p.ic + '</span>' + p.name + '<span class="dot" title="Updated in the last 3 days"></span>';
+    b.onclick = function () { show(p.id); };
+    p.btn = b; tabs.appendChild(b);
+    fetch('https://api.github.com/repos/indsomeone/gm/commits?per_page=1&path=' + encodeURIComponent(p.file))
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j && j[0]) show(card, j[0].commit.committer.date); })
-      .catch(function () {});
+      .then(function (j) {
+        if (!j || !j[0]) return;
+        var d = new Date(j[0].commit.committer.date);
+        dates[p.id] = d;
+        if (Date.now() - d < 3 * 86400000) b.querySelector('.dot').classList.add('on');
+        if (current === p.id) meta.textContent = fmt(d);
+      }).catch(function () {});
   });
+
+  function show(id) {
+    var p = PAGES.filter(function (x) { return x.id === id; })[0] || PAGES[0];
+    current = p.id;
+    PAGES.forEach(function (x) {
+      x.btn.setAttribute('aria-selected', x === p ? 'true' : 'false');
+      if (x.frame) x.frame.classList.toggle('on', x === p);
+    });
+    if (!p.frame) {               // each page loads only when its tab is first opened
+      p.frame = document.createElement('iframe');
+      p.frame.src = p.file; p.frame.title = p.name; p.frame.className = 'on';
+      frames.appendChild(p.frame);
+    }
+    open.href = p.file;
+    meta.textContent = dates[p.id] ? fmt(dates[p.id]) : '';
+    p.btn.scrollIntoView({ block:'nearest', inline:'nearest' });
+    if (location.hash !== '#' + p.id) history.replaceState(null, '', '#' + p.id);
+    try { localStorage.setItem('lastTab', p.id); } catch (e) {}
+  }
+
+  var start = location.hash.slice(1);
+  if (!start) { try { start = localStorage.getItem('lastTab'); } catch (e) {} }
+  show(start);
+  window.addEventListener('hashchange', function () { show(location.hash.slice(1)); });
 })();
 </script>
 </body>
