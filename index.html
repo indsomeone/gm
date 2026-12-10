@@ -46,6 +46,18 @@
   .muted { color:var(--mut); font-size:.85rem; }
   .tools { display:flex; gap:8px; margin-top:10px; }
   .tools button { font:inherit; font-size:.8rem; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
+  .viewer { position:fixed; inset:0; z-index:50; display:none; flex-direction:column; background:var(--bg); }
+  .viewer.on { display:flex; }
+  .vbar { flex:none; display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--card); border-bottom:1px solid var(--line); font-size:.88rem; }
+  .vbar button, .vbar a { font:inherit; font-size:.85rem; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; text-decoration:none; }
+  .vbar .vt { flex:1; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vbar .rec { color:#2b8a3e; font-size:.78rem; white-space:nowrap; }
+  .vbar .rec::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#2b8a3e; margin-right:5px; vertical-align:1px; }
+  .viewer iframe { flex:1; width:100%; border:0; background:#fff; }
+  .toast { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:60; background:#1c2230; color:#fff; padding:8px 14px; border-radius:10px; font-size:.85rem; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
+  .toast.on { opacity:.95; }
+  td .ans { font-size:.8rem; color:var(--mut); }
+  td .ans b { color:var(--ink); font-weight:600; }
 </style>
 </head>
 <body>
@@ -85,7 +97,7 @@
   <section class="prog">
     <h2>Progress &amp; activity</h2>
     <div id="progress"><p class="muted">Loading your progress…</p></div>
-    <p class="muted">Progress is read from what each practice page saves in this browser. Times are when this dashboard first saw each result, so open it after you practise. Your phone and laptop keep separate progress.</p>
+    <p class="muted">Open a page from its card and the tracker records each question you submit in the background: the exact time, your answer, the correct answer and the time taken. The log is kept in this browser, so your phone and laptop each have their own.</p>
   </section>
 
   <footer>Dates show each page's last update on GitHub.</footer>
@@ -122,124 +134,225 @@
   });
 })();
 </script>
+<div class="viewer" id="viewer">
+  <div class="vbar">
+    <button id="vBack">← Dashboard</button>
+    <span class="vt" id="vTitle"></span>
+    <span class="rec">Tracking</span>
+    <a id="vOpen" target="_blank" rel="noopener">Open alone ↗</a>
+  </div>
+  <iframe id="vFrame" title="Practice page"></iframe>
+</div>
+<div class="toast" id="toast"></div>
 <script>
-/* Progress tracker: reads the results each practice page saves in this browser
-   (it never changes the practice pages), and keeps its own dated activity log. */
+/* Background tracker.
+   Practice pages open inside this dashboard. Whenever a page saves a result, the tracker logs it
+   with the exact time, your answers, the correct answers and the time taken.
+   It only reads what the pages already save and what they show on screen; it never changes them. */
 (function () {
-  var box = document.getElementById('progress');
-  var LOGKEY = 'dash-log', SNAPKEY = 'dash-snap';
+  var LOG = 'trk-log', SNAP = 'trk-snap';
+  var $ = function (id) { return document.getElementById(id); };
   var get = function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
   var put = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  var esc = function (t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var mmss = function (t) { t = Math.round(t || 0); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   var when = function (ms) { var d = new Date(ms); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
 
-  // Read the chapter list and storage name from a practice page (works for pages built like the DI file).
-  function readPage(file) {
-    return fetch(file, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (s) {
+  var cards = Array.prototype.slice.call(document.querySelectorAll('a.card'));
+  var PAGES = cards.map(function (c) { return { file: c.getAttribute('href'), title: c.querySelector('.tt').firstChild.textContent.trim(), card: c }; });
+
+  /* ---------- read each page's chapter list and storage name ---------- */
+  function readPage(pg) {
+    return fetch(pg.file, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (s) {
       var ls = (s.match(/\bLS\s*=\s*["']([^"']+)["']/) || [])[1];
-      var i = s.indexOf('const PATH='); if (!ls || i < 0) return null;
+      var i = s.indexOf('const PATH='); if (!ls || i < 0) return;
       var j = i + 11, depth = 0, inStr = false, q = '';
-      for (; j < s.length; j++) {           // find the end of the JSON array
+      for (; j < s.length; j++) {
         var c = s[j];
         if (inStr) { if (c === '\\') j++; else if (c === q) inStr = false; continue; }
         if (c === '"' || c === "'") { inStr = true; q = c; }
         else if (c === '[' || c === '{') depth++;
         else if (c === ']' || c === '}') { depth--; if (depth === 0) break; }
       }
-      try { return { ls: ls, path: JSON.parse(s.slice(i + 11, j + 1)) }; } catch (e) { return null; }
-    }).catch(function () { return null; });
+      var path; try { path = JSON.parse(s.slice(i + 11, j + 1)); } catch (e) { return; }
+      pg.ls = ls; pg.items = [];
+      path.forEach(function (ch) {
+        ch.steps.forEach(function (st, k) {
+          var key = st.k === 'q' ? st.id : st.k === 'v' ? 'v-' + st.id : 'r-' + ch.id + '-' + k;
+          pg.items.push({ key: key, kind: st.k, sid: st.id, ch: ch.title,
+                          label: st.k === 'r' ? 'Read: ' + (st.label || 'pages ' + st.a + '–' + st.b) : (st.label || st.id) });
+        });
+      });
+      pg.byKey = {}; pg.items.forEach(function (it) { pg.byKey[it.key] = it; });
+    }).catch(function () {});
   }
 
-  // Number of saved attempts for a question set, whatever prefix the page uses (di-hist-, btl-hist-, ...).
+  /* ---------- your answers, read from the result screen that is showing ---------- */
+  function frames(win, out) {
+    out = out || [];
+    try { var d = win.document; if (d) { out.push(d); Array.prototype.forEach.call(d.querySelectorAll('iframe'), function (f) { try { if (f.contentWindow) frames(f.contentWindow, out); } catch (e) {} }); } } catch (e) {}
+    return out;
+  }
+  function scrapeAnswers() {
+    var res = [], fw = $('vFrame').contentWindow;
+    if (!fw || !$('viewer').classList.contains('on')) return res;
+    frames(fw).forEach(function (d) {
+      Array.prototype.forEach.call(d.querySelectorAll('b'), function (b) {
+        var prev = b.previousSibling, pt = prev && prev.nodeType === 3 ? prev.textContent : '';
+        if (!/Your answer:\s*$/.test(pt) || !b.offsetParent) return;
+        var corr = null, n = b.nextSibling, guard = 0;
+        while (n && guard++ < 8) {
+          if (n.nodeType === 1 && n.tagName === 'B' && /Correct answer:\s*$/.test(n.previousSibling ? n.previousSibling.textContent : '')) { corr = n; break; }
+          var inner = n.nodeType === 1 && n.querySelector ? n.querySelector('b') : null;
+          if (inner && /Correct answer:/.test(n.textContent)) { corr = inner; break; }
+          n = n.nextSibling;
+        }
+        if (!corr) { var host = b.parentNode && b.parentNode.parentNode; if (host) { var bs = host.querySelectorAll('b'); for (var i = 0; i < bs.length; i++) if (bs[i] !== b && /Correct answer:/.test((bs[i].previousSibling || {}).textContent || '')) { corr = bs[i]; break; } } }
+        var it = b.closest('.it'), part = it && it.querySelector('.tx') ? it.querySelector('.tx').textContent.trim() : '';
+        res.push({ part: part.slice(0, 120), your: b.textContent.trim().slice(0, 200), correct: corr ? corr.textContent.trim().slice(0, 200) : '' });
+      });
+    });
+    return res.slice(0, 20);
+  }
+
+  /* ---------- spot new results and log them ---------- */
+  function check(quiet, late) {
+    var snap = get(SNAP, {}), log = get(LOG, []), added = [];
+    PAGES.forEach(function (pg) {
+      if (!pg.ls) return;
+      var R = get(pg.ls + '-dash', {}), READ = get(pg.ls + '-read', {}), first = !snap[pg.ls];
+      var old = snap[pg.ls] || {}, cur = {};
+      Object.keys(R).forEach(function (k) { cur[k] = JSON.stringify(R[k]); });
+      Object.keys(READ).forEach(function (k) { if (READ[k]) cur[k] = '1'; });
+      if (!first && !quiet) {
+        Object.keys(cur).forEach(function (k) {
+          if (old[k] === cur[k]) return;
+          var it = pg.byKey[k] || { label: k, ch: '', kind: '?' }, r = R[k];
+          var ev = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), file: pg.file, page: pg.title,
+                     key: k, kind: it.kind, label: it.label, ch: it.ch };
+          if (r && it.kind !== 'r') { ev.right = r.right; ev.n = r.n; ev.t = r.t; if (!late) ev.answers = scrapeAnswers(); }
+          if (late) ev.late = true;
+          log.push(ev); added.push(ev);
+        });
+      }
+      snap[pg.ls] = cur;
+    });
+    put(SNAP, snap);
+    if (added.length) {
+      put(LOG, log.slice(-3000));
+      var e = added[added.length - 1];
+      toast('Saved: ' + e.label + (e.n ? ' · ' + e.right + ' / ' + e.n : ''));
+      render();
+    }
+  }
+  var tt; function toast(m) { var t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { t.classList.remove('on'); }, 2600); }
+
+  /* ---------- the dashboard ---------- */
   function histCount(id) {
     var n = 0;
     try { Object.keys(localStorage).forEach(function (k) { if (k.slice(-(id.length + 6)) === '-hist-' + id) n = Math.max(n, get(k, []).length); }); } catch (e) {}
     return n;
   }
-
-  function build(card, info) {
-    var title = card.querySelector('.tt').firstChild.textContent.trim();
-    var R = get(info.ls + '-dash', {}), READ = get(info.ls + '-read', {});
-    var items = [];
-    info.path.forEach(function (ch) {
-      ch.steps.forEach(function (st, i) {
-        var key = st.k === 'q' ? st.id : st.k === 'v' ? 'v-' + st.id : 'r-' + ch.id + '-' + i;
-        var res = st.k === 'r' ? null : R[key];
-        var label = st.k === 'r' ? 'Read: ' + (st.label || 'pages ' + st.a + '–' + st.b) : (st.label || st.id);
-        items.push({ id: info.ls + ':' + key, kind: st.k, ch: ch.title, label: label, n: st.n || 1,
-                     done: st.k === 'r' ? !!READ[key] : !!res, res: res,
-                     hist: st.k === 'q' ? histCount(st.id) : 0 });
-      });
-    });
-
-    // Compare with the last snapshot and log anything new or changed, with the time it was seen.
-    var snap = get(SNAPKEY, {}), log = get(LOGKEY, []), now = Date.now(), first = !Object.keys(snap).some(function (k) { return k.indexOf(info.ls + ':') === 0; });
-    items.forEach(function (it) {
-      var sig = it.done ? JSON.stringify([it.res, it.hist]) : '';
-      if (sig && snap[it.id] !== sig) {
-        log.push({ id: it.id, page: title, ch: it.ch, label: it.label, kind: it.kind,
-                   right: it.res ? it.res.right : null, n: it.res ? it.res.n : null, t: it.res ? it.res.t : null,
-                   at: now, early: first });
-      }
-      if (sig) snap[it.id] = sig; else delete snap[it.id];
-    });
-    put(SNAPKEY, snap); put(LOGKEY, log.slice(-500));
-
-    var qs = items.filter(function (x) { return x.kind !== 'r'; }), rs = items.filter(function (x) { return x.kind === 'r'; });
-    var qd = qs.filter(function (x) { return x.done; }), rd = rs.filter(function (x) { return x.done; });
-    var right = 0, tot = 0, secs = 0;
-    qd.forEach(function (x) { right += +x.res.right || 0; tot += +x.res.n || 1; secs += +x.res.t || 0; });
-    var pct = items.length ? Math.round((qd.length + rd.length) / items.length * 100) : 0;
-
-    var chRows = info.path.map(function (ch) {
-      var its = items.filter(function (x) { return x.ch === ch.title; });
-      return '<tr><td colspan="4"><b>' + esc(ch.title) + '</b> · ' + its.filter(function (x) { return x.done; }).length + ' of ' + its.length + ' done</td></tr>' +
-        its.map(function (x) {
-          var r = x.kind === 'r' ? (x.done ? '<td class="r">Read</td>' : '<td class="muted">—</td>')
-            : x.done ? '<td class="' + (x.res.right >= x.res.n ? 'r' : 'w') + '">' + x.res.right + ' / ' + x.res.n + '</td>' : '<td class="muted">Not done</td>';
-          return '<tr><td>' + esc(x.label) + '</td>' + r + '<td>' + (x.done && x.res ? mmss(x.res.t) : '') + '</td><td>' + (x.hist > 1 ? x.hist + ' tries' : '') + '</td></tr>';
-        }).join('');
+  function ansHTML(a) {
+    if (!a || !a.length) return '';
+    return a.map(function (x) {
+      var ok = x.correct && x.your === x.correct;
+      return '<div class="ans">' + (x.part ? esc(x.part.slice(0, 60)) + ': ' : '') + 'you <b>' + esc(x.your) + '</b>' +
+             (x.correct ? (ok ? ' ✓' : ' · correct <b>' + esc(x.correct) + '</b>') : '') + '</div>';
     }).join('');
-
-    var mine = log.filter(function (e) { return e.id.indexOf(info.ls + ':') === 0; }).slice().reverse();
-    var actRows = mine.length ? mine.map(function (e) {
-      var res = e.kind === 'r' ? '<td class="r">Read</td>' : '<td class="' + (e.right >= e.n ? 'r' : 'w') + '">' + e.right + ' / ' + e.n + '</td>';
-      return '<tr><td>' + (e.early ? 'Before tracking' : when(e.at)) + '</td><td>' + esc(e.label) + '<br><span class="muted">' + esc(e.ch) + '</span></td>' + res + '<td>' + (e.t ? mmss(e.t) : '') + '</td></tr>';
-    }).join('') : '<tr><td colspan="4" class="muted">Nothing yet. Answer a question, then come back here.</td></tr>';
-
-    var el = document.createElement('div'); el.className = 'pbox';
-    el.innerHTML = '<div class="ph"><b>' + esc(title) + '</b><span>' + pct + '% done</span></div>' +
-      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="stats"><span>Questions <b>' + qd.length + ' / ' + qs.length + '</b></span><span>Readings <b>' + rd.length + ' / ' + rs.length + '</b></span>' +
-      '<span>Correct <b>' + right + ' / ' + tot + (tot ? ' (' + Math.round(right / tot * 100) + '%)' : '') + '</b></span><span>Time <b>' + mmss(secs) + '</b></span></div>' +
-      '<details open><summary>Activity log</summary><table><tr><th>When</th><th>Item</th><th>Score</th><th>Time</th></tr>' + actRows + '</table></details>' +
-      '<details><summary>All items</summary><table><tr><th>Item</th><th>Score</th><th>Time</th><th></th></tr>' + chRows + '</table></details>' +
-      '<div class="tools"><button data-csv>Export log (CSV)</button></div>';
-    el.querySelector('[data-csv]').onclick = function () {
-      var lines = [['When', 'Page', 'Chapter', 'Item', 'Right', 'Out of', 'Seconds']].concat(mine.map(function (e) {
-        return [e.early ? 'Before tracking' : new Date(e.at).toLocaleString(), e.page, e.ch, e.label, e.kind === 'r' ? 'read' : e.right, e.n || '', e.t || ''];
-      }));
-      var csv = lines.map(function (r) { return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
-      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-      a.download = 'activity-log.csv'; a.click();
-    };
-    return el;
   }
-
   function render() {
-    var cards = Array.prototype.slice.call(document.querySelectorAll('a.card'));
-    Promise.all(cards.map(function (c) { return readPage(c.getAttribute('href')).then(function (info) { return info && build(c, info); }); }))
-      .then(function (els) {
-        box.innerHTML = '';
-        els.forEach(function (e) { if (e) box.appendChild(e); });
-        if (!box.children.length) box.innerHTML = '<p class="muted">No trackable pages found.</p>';
+    var box = $('progress'); box.innerHTML = '';
+    var log = get(LOG, []);
+    PAGES.forEach(function (pg) {
+      if (!pg.ls) return;
+      var R = get(pg.ls + '-dash', {}), READ = get(pg.ls + '-read', {});
+      var qs = pg.items.filter(function (x) { return x.kind !== 'r'; }), rs = pg.items.filter(function (x) { return x.kind === 'r'; });
+      var qd = qs.filter(function (x) { return R[x.key]; }), rd = rs.filter(function (x) { return READ[x.key]; });
+      var right = 0, tot = 0, secs = 0;
+      qd.forEach(function (x) { right += +R[x.key].right || 0; tot += +R[x.key].n || 1; secs += +R[x.key].t || 0; });
+      var pct = pg.items.length ? Math.round((qd.length + rd.length) / pg.items.length * 100) : 0;
+      var mine = log.filter(function (e) { return e.file === pg.file; }).reverse();
+
+      var act = mine.length ? mine.slice(0, 200).map(function (e) {
+        var sc = e.kind === 'r' ? '<td class="r">Read</td>' : e.n ? '<td class="' + (e.right >= e.n ? 'r' : 'w') + '">' + e.right + ' / ' + e.n + '</td>' : '<td></td>';
+        return '<tr><td>' + (e.late ? 'Seen ' : '') + when(e.at) + '</td><td>' + esc(e.label) + '<br><span class="muted">' + esc(e.ch) + '</span>' + ansHTML(e.answers) + '</td>' + sc + '<td>' + (e.t ? mmss(e.t) : '') + '</td></tr>';
+      }).join('') : '<tr><td colspan="4" class="muted">Nothing yet. Open this page from its card above and submit a question.</td></tr>';
+
+      var all = [];
+      var chs = []; pg.items.forEach(function (x) { if (chs.indexOf(x.ch) < 0) chs.push(x.ch); });
+      chs.forEach(function (ch) {
+        var its = pg.items.filter(function (x) { return x.ch === ch; });
+        all.push('<tr><td colspan="4"><b>' + esc(ch) + '</b> · ' + its.filter(function (x) { return x.kind === 'r' ? READ[x.key] : R[x.key]; }).length + ' of ' + its.length + ' done</td></tr>');
+        its.forEach(function (x) {
+          var r = R[x.key], h = x.kind === 'q' ? histCount(x.sid) : 0;
+          var sc = x.kind === 'r' ? (READ[x.key] ? '<td class="r">Read</td>' : '<td class="muted">—</td>')
+            : r ? '<td class="' + (r.right >= r.n ? 'r' : 'w') + '">' + r.right + ' / ' + r.n + '</td>' : '<td class="muted">Not done</td>';
+          all.push('<tr><td>' + esc(x.label) + '</td>' + sc + '<td>' + (r && x.kind !== 'r' ? mmss(r.t) : '') + '</td><td>' + (h > 1 ? h + ' tries' : '') + '</td></tr>');
+        });
       });
+
+      var el = document.createElement('div'); el.className = 'pbox';
+      el.innerHTML = '<div class="ph"><b>' + esc(pg.title) + '</b><span>' + pct + '% done</span></div>' +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="stats"><span>Questions <b>' + qd.length + ' / ' + qs.length + '</b></span>' + (rs.length ? '<span>Readings <b>' + rd.length + ' / ' + rs.length + '</b></span>' : '') +
+        '<span>Correct <b>' + right + ' / ' + tot + (tot ? ' (' + Math.round(right / tot * 100) + '%)' : '') + '</b></span><span>Time <b>' + mmss(secs) + '</b></span>' +
+        '<span>Logged <b>' + mine.length + '</b></span></div>' +
+        '<details open><summary>Activity log</summary><table><tr><th>When</th><th>Item and your answer</th><th>Score</th><th>Time</th></tr>' + act + '</table></details>' +
+        '<details><summary>All items</summary><table><tr><th>Item</th><th>Score</th><th>Time</th><th></th></tr>' + all.join('') + '</table></details>' +
+        '<div class="tools"><button data-csv>Export log (CSV)</button></div>';
+      el.querySelector('[data-csv]').onclick = function () { exportCSV(mine, pg.title); };
+      box.appendChild(el);
+    });
+    if (!box.children.length) box.innerHTML = '<p class="muted">No trackable pages found.</p>';
   }
-  render();
-  // Refresh when you come back to this tab, or when a page open in another tab saves a result.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
-  window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf('dash-') !== 0) render(); });
+  function exportCSV(rows, title) {
+    var lines = [['When', 'Page', 'Chapter', 'Item', 'Right', 'Out of', 'Seconds', 'Your answers', 'Correct answers']].concat(rows.map(function (e) {
+      var a = e.answers || [];
+      return [new Date(e.at).toLocaleString(), e.page, e.ch, e.label, e.kind === 'r' ? 'read' : e.right, e.n || '', e.t || '',
+              a.map(function (x) { return (x.part ? x.part + ': ' : '') + x.your; }).join(' | '), a.map(function (x) { return x.correct; }).join(' | ')];
+    }));
+    var csv = '﻿' + lines.map(function (r) { return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = title.replace(/[^\w]+/g, '-') + '-log.csv'; a.click();
+  }
+
+  /* ---------- open pages inside the dashboard ---------- */
+  var poll = null;
+  function openPage(pg, push) {
+    $('vTitle').textContent = pg.title; $('vOpen').href = pg.file;
+    if ($('vFrame').getAttribute('src') !== pg.file) $('vFrame').setAttribute('src', pg.file);
+    $('viewer').classList.add('on'); document.body.style.overflow = 'hidden';
+    if (push) history.pushState({ open: pg.file }, '', '#open=' + encodeURIComponent(pg.file));
+    clearInterval(poll); poll = setInterval(function () { check(); }, 1500);
+  }
+  function closePage() {
+    $('viewer').classList.remove('on'); document.body.style.overflow = '';
+    clearInterval(poll); check(); render();
+  }
+  PAGES.forEach(function (pg) {
+    pg.card.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;   // let new-tab clicks through
+      e.preventDefault(); openPage(pg, true);
+    });
+  });
+  $('vBack').onclick = function () { if (history.state && history.state.open) history.back(); else closePage(); };
+  window.addEventListener('popstate', function (e) {
+    var f = e.state && e.state.open, pg = f && PAGES.filter(function (p) { return p.file === f; })[0];
+    if (pg) openPage(pg, false); else closePage();
+  });
+
+  // A page saving a result fires a storage event here; check straight away.
+  window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf('trk-') !== 0) check(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { check(); render(); } });
+
+  Promise.all(PAGES.map(readPage)).then(function () {
+    check(false, true);   // results saved while the dashboard was closed are logged as "seen" now
+    render();
+    var m = location.hash.match(/^#open=(.+)$/), f = m && decodeURIComponent(m[1]);
+    var pg = f && PAGES.filter(function (p) { return p.file === f; })[0];
+    if (pg) { history.replaceState({ open: pg.file }, '', location.hash); openPage(pg, false); }
+  });
 })();
 </script>
 </body>
