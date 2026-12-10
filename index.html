@@ -28,6 +28,24 @@
   .new { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; background:var(--acc); color:#fff; font-size:.7rem; font-weight:600; vertical-align:2px; }
   footer { margin-top:32px; color:var(--mut); font-size:.82rem; }
   @media (max-width:480px) { a.card { flex-wrap:wrap; } .up { width:100%; text-align:left; padding-left:56px; } .up b { display:inline; margin-right:6px; } }
+  .prog { margin-top:32px; }
+  .pbox { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:12px; }
+  .ph { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:8px; }
+  .ph b { font-size:1rem; }
+  .ph span { color:var(--mut); font-size:.85rem; white-space:nowrap; }
+  .bar { height:8px; border-radius:99px; background:var(--line); overflow:hidden; margin:4px 0 12px; }
+  .bar i { display:block; height:100%; background:var(--acc); }
+  .stats { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:.85rem; color:var(--mut); margin-bottom:10px; }
+  .stats b { color:var(--ink); }
+  details { border-top:1px solid var(--line); padding-top:8px; margin-top:6px; }
+  summary { cursor:pointer; font-size:.88rem; font-weight:600; padding:4px 0; }
+  table { width:100%; border-collapse:collapse; font-size:.84rem; margin-top:6px; }
+  th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mut); font-weight:600; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; }
+  td.r { color:#2b8a3e; font-weight:600; } td.w { color:#c92a2a; font-weight:600; }
+  .muted { color:var(--mut); font-size:.85rem; }
+  .tools { display:flex; gap:8px; margin-top:10px; }
+  .tools button { font:inherit; font-size:.8rem; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; }
 </style>
 </head>
 <body>
@@ -36,6 +54,20 @@
   <p class="sub">Redo plans and practice sets. Open in Chrome or Safari, then load your book PDFs once per browser.</p>
 
 
+  <h2>Redo plans</h2>
+  <div class="grid">
+    <a class="card" href="quant-redo.html" data-file="quant-redo.html" data-date="2026-12-10T11:35:00+06:00">
+      <span class="ic q">Q</span>
+      <span class="tx"><span class="tt">Quant weak areas</span><br><span class="ds">Weak-area fixes and Quant redo questions</span></span>
+      <span class="up"></span>
+    </a>
+    <a class="card" href="verbal-redo.html" data-file="verbal-redo.html" data-date="2026-12-10T11:35:00+06:00">
+      <span class="ic v">V</span>
+      <span class="tx"><span class="tt">Verbal weak areas</span><br><span class="ds">Weak-area fixes and Verbal redo questions</span></span>
+      <span class="up"></span>
+    </a>
+  </div>
+
   <h2>Practice sets</h2>
   <div class="grid">
     <a class="card" href="di-practice.html" data-file="di-practice.html" data-date="2026-12-04T22:17:19+06:00">
@@ -43,7 +75,18 @@
       <span class="tx"><span class="tt">Data Insights · Ch 8–21</span><br><span class="ds">Table, Graphics, Multi-Source and Two-Part</span></span>
       <span class="up"></span>
     </a>
+    <a class="card" href="quant-below-the-line.html" data-file="quant-below-the-line.html" data-date="2026-12-10T11:35:00+06:00">
+      <span class="ic q">Q</span>
+      <span class="tx"><span class="tt">Quant below-the-line</span><br><span class="ds">Crash blocks 1–3</span></span>
+      <span class="up"></span>
+    </a>
   </div>
+
+  <section class="prog">
+    <h2>Progress &amp; activity</h2>
+    <div id="progress"><p class="muted">Loading your progress…</p></div>
+    <p class="muted">Progress is read from what each practice page saves in this browser. Times are when this dashboard first saw each result, so open it after you practise. Your phone and laptop keep separate progress.</p>
+  </section>
 
   <footer>Dates show each page's last update on GitHub.</footer>
 </main>
@@ -77,6 +120,126 @@
       .then(function (j) { if (j && j[0]) show(card, j[0].commit.committer.date); })
       .catch(function () {});
   });
+})();
+</script>
+<script>
+/* Progress tracker: reads the results each practice page saves in this browser
+   (it never changes the practice pages), and keeps its own dated activity log. */
+(function () {
+  var box = document.getElementById('progress');
+  var LOGKEY = 'dash-log', SNAPKEY = 'dash-snap';
+  var get = function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+  var put = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  var esc = function (t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var mmss = function (t) { t = Math.round(t || 0); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  var when = function (ms) { var d = new Date(ms); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
+
+  // Read the chapter list and storage name from a practice page (works for pages built like the DI file).
+  function readPage(file) {
+    return fetch(file, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (s) {
+      var ls = (s.match(/\bLS\s*=\s*["']([^"']+)["']/) || [])[1];
+      var i = s.indexOf('const PATH='); if (!ls || i < 0) return null;
+      var j = i + 11, depth = 0, inStr = false, q = '';
+      for (; j < s.length; j++) {           // find the end of the JSON array
+        var c = s[j];
+        if (inStr) { if (c === '\\') j++; else if (c === q) inStr = false; continue; }
+        if (c === '"' || c === "'") { inStr = true; q = c; }
+        else if (c === '[' || c === '{') depth++;
+        else if (c === ']' || c === '}') { depth--; if (depth === 0) break; }
+      }
+      try { return { ls: ls, path: JSON.parse(s.slice(i + 11, j + 1)) }; } catch (e) { return null; }
+    }).catch(function () { return null; });
+  }
+
+  // Number of saved attempts for a question set, whatever prefix the page uses (di-hist-, btl-hist-, ...).
+  function histCount(id) {
+    var n = 0;
+    try { Object.keys(localStorage).forEach(function (k) { if (k.slice(-(id.length + 6)) === '-hist-' + id) n = Math.max(n, get(k, []).length); }); } catch (e) {}
+    return n;
+  }
+
+  function build(card, info) {
+    var title = card.querySelector('.tt').firstChild.textContent.trim();
+    var R = get(info.ls + '-dash', {}), READ = get(info.ls + '-read', {});
+    var items = [];
+    info.path.forEach(function (ch) {
+      ch.steps.forEach(function (st, i) {
+        var key = st.k === 'q' ? st.id : st.k === 'v' ? 'v-' + st.id : 'r-' + ch.id + '-' + i;
+        var res = st.k === 'r' ? null : R[key];
+        var label = st.k === 'r' ? 'Read: ' + (st.label || 'pages ' + st.a + '–' + st.b) : (st.label || st.id);
+        items.push({ id: info.ls + ':' + key, kind: st.k, ch: ch.title, label: label, n: st.n || 1,
+                     done: st.k === 'r' ? !!READ[key] : !!res, res: res,
+                     hist: st.k === 'q' ? histCount(st.id) : 0 });
+      });
+    });
+
+    // Compare with the last snapshot and log anything new or changed, with the time it was seen.
+    var snap = get(SNAPKEY, {}), log = get(LOGKEY, []), now = Date.now(), first = !Object.keys(snap).some(function (k) { return k.indexOf(info.ls + ':') === 0; });
+    items.forEach(function (it) {
+      var sig = it.done ? JSON.stringify([it.res, it.hist]) : '';
+      if (sig && snap[it.id] !== sig) {
+        log.push({ id: it.id, page: title, ch: it.ch, label: it.label, kind: it.kind,
+                   right: it.res ? it.res.right : null, n: it.res ? it.res.n : null, t: it.res ? it.res.t : null,
+                   at: now, early: first });
+      }
+      if (sig) snap[it.id] = sig; else delete snap[it.id];
+    });
+    put(SNAPKEY, snap); put(LOGKEY, log.slice(-500));
+
+    var qs = items.filter(function (x) { return x.kind !== 'r'; }), rs = items.filter(function (x) { return x.kind === 'r'; });
+    var qd = qs.filter(function (x) { return x.done; }), rd = rs.filter(function (x) { return x.done; });
+    var right = 0, tot = 0, secs = 0;
+    qd.forEach(function (x) { right += +x.res.right || 0; tot += +x.res.n || 1; secs += +x.res.t || 0; });
+    var pct = items.length ? Math.round((qd.length + rd.length) / items.length * 100) : 0;
+
+    var chRows = info.path.map(function (ch) {
+      var its = items.filter(function (x) { return x.ch === ch.title; });
+      return '<tr><td colspan="4"><b>' + esc(ch.title) + '</b> · ' + its.filter(function (x) { return x.done; }).length + ' of ' + its.length + ' done</td></tr>' +
+        its.map(function (x) {
+          var r = x.kind === 'r' ? (x.done ? '<td class="r">Read</td>' : '<td class="muted">—</td>')
+            : x.done ? '<td class="' + (x.res.right >= x.res.n ? 'r' : 'w') + '">' + x.res.right + ' / ' + x.res.n + '</td>' : '<td class="muted">Not done</td>';
+          return '<tr><td>' + esc(x.label) + '</td>' + r + '<td>' + (x.done && x.res ? mmss(x.res.t) : '') + '</td><td>' + (x.hist > 1 ? x.hist + ' tries' : '') + '</td></tr>';
+        }).join('');
+    }).join('');
+
+    var mine = log.filter(function (e) { return e.id.indexOf(info.ls + ':') === 0; }).slice().reverse();
+    var actRows = mine.length ? mine.map(function (e) {
+      var res = e.kind === 'r' ? '<td class="r">Read</td>' : '<td class="' + (e.right >= e.n ? 'r' : 'w') + '">' + e.right + ' / ' + e.n + '</td>';
+      return '<tr><td>' + (e.early ? 'Before tracking' : when(e.at)) + '</td><td>' + esc(e.label) + '<br><span class="muted">' + esc(e.ch) + '</span></td>' + res + '<td>' + (e.t ? mmss(e.t) : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="4" class="muted">Nothing yet. Answer a question, then come back here.</td></tr>';
+
+    var el = document.createElement('div'); el.className = 'pbox';
+    el.innerHTML = '<div class="ph"><b>' + esc(title) + '</b><span>' + pct + '% done</span></div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="stats"><span>Questions <b>' + qd.length + ' / ' + qs.length + '</b></span><span>Readings <b>' + rd.length + ' / ' + rs.length + '</b></span>' +
+      '<span>Correct <b>' + right + ' / ' + tot + (tot ? ' (' + Math.round(right / tot * 100) + '%)' : '') + '</b></span><span>Time <b>' + mmss(secs) + '</b></span></div>' +
+      '<details open><summary>Activity log</summary><table><tr><th>When</th><th>Item</th><th>Score</th><th>Time</th></tr>' + actRows + '</table></details>' +
+      '<details><summary>All items</summary><table><tr><th>Item</th><th>Score</th><th>Time</th><th></th></tr>' + chRows + '</table></details>' +
+      '<div class="tools"><button data-csv>Export log (CSV)</button></div>';
+    el.querySelector('[data-csv]').onclick = function () {
+      var lines = [['When', 'Page', 'Chapter', 'Item', 'Right', 'Out of', 'Seconds']].concat(mine.map(function (e) {
+        return [e.early ? 'Before tracking' : new Date(e.at).toLocaleString(), e.page, e.ch, e.label, e.kind === 'r' ? 'read' : e.right, e.n || '', e.t || ''];
+      }));
+      var csv = lines.map(function (r) { return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'activity-log.csv'; a.click();
+    };
+    return el;
+  }
+
+  function render() {
+    var cards = Array.prototype.slice.call(document.querySelectorAll('a.card'));
+    Promise.all(cards.map(function (c) { return readPage(c.getAttribute('href')).then(function (info) { return info && build(c, info); }); }))
+      .then(function (els) {
+        box.innerHTML = '';
+        els.forEach(function (e) { if (e) box.appendChild(e); });
+        if (!box.children.length) box.innerHTML = '<p class="muted">No trackable pages found.</p>';
+      });
+  }
+  render();
+  // Refresh when you come back to this tab, or when a page open in another tab saves a result.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) render(); });
+  window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf('dash-') !== 0) render(); });
 })();
 </script>
 </body>
