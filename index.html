@@ -4,11 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>indsomeone Study Pages</title>
+<script>
+/* Day or night look: night from 6 PM to 6 AM by this device's clock. The button switches Auto, Day and Night. */
+(function () {
+  var pick = function () { var m; try { m = localStorage.getItem('dash-mode'); } catch (e) {} return m || 'auto'; };
+  var isNight = function () { var h = new Date().getHours(); return h >= 18 || h < 6; };
+  window.applyMode = function () {
+    var m = pick(), night = m === 'night' || (m === 'auto' && isNight());
+    document.documentElement.classList.toggle('night', night);
+    var b = document.getElementById('modeBtn');
+    if (b) b.textContent = (m === 'auto' ? 'Auto · ' : '') + (night ? '☾ Night' : '☀ Day');
+  };
+  window.applyMode();
+  setInterval(window.applyMode, 60000);
+})();
+</script>
 <style>
   :root { --bg:#f6f7fb; --card:#fff; --ink:#1c2230; --mut:#6b7385; --line:#e4e7ef; --acc:#3b5bdb; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#11141b; --card:#1a1f2a; --ink:#e9ecf3; --mut:#97a0b3; --line:#2a3140; --acc:#8ea2ff; }
-  }
+  :root.night { --bg:#11141b; --card:#1a1f2a; --ink:#e9ecf3; --mut:#97a0b3; --line:#2a3140; --acc:#8ea2ff; color-scheme:dark; }
+  :root { transition:background-color .4s; }
+  .mode { position:fixed; top:12px; right:12px; z-index:40; font:inherit; font-size:.8rem; padding:5px 10px; border-radius:99px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
   main { max-width:720px; margin:0 auto; padding:40px 20px 56px; }
@@ -61,6 +76,7 @@
 </style>
 </head>
 <body>
+<button class="mode" id="modeBtn" title="Switch between Auto, Day and Night"></button>
 <main>
   <h1>indsomeone Study Pages</h1>
   <p class="sub">Redo plans and practice sets. Open in Chrome or Safari, then load your book PDFs once per browser.</p>
@@ -363,6 +379,14 @@
     if (pg) { history.replaceState({ open: pg.file }, '', location.hash); openPage(pg, false); }
   });
 })();
+</script>
+<script>
+document.getElementById('modeBtn').onclick = function () {
+  var order = ['auto', 'day', 'night'], m; try { m = localStorage.getItem('dash-mode') || 'auto'; } catch (e) { m = 'auto'; }
+  m = order[(order.indexOf(m) + 1) % 3]; try { localStorage.setItem('dash-mode', m); } catch (e) {}
+  window.applyMode();
+};
+window.applyMode();
 </script>
 </body>
 </html>
